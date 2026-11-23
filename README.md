@@ -36,10 +36,10 @@
   - Dynamically generated daily environmental facts and practical eco-friendly advice.
   - Authenticated user review submission form with star ratings.
 
-### 3. Supabase Authentication & Session Persistence
-- **Secure Cloud Auth**: Integrated with Supabase Auth (`supabase.auth.signUp()` and `supabase.auth.signInWithPassword()`).
-- **Automatic Session Recovery**: Seamless session restore on page refresh using `supabase.auth.getSession()`.
-- **Safe Fallback**: Graceful local authentication fallback if offline or during local development.
+### 3. Local Authentication & Quick Demo Login
+- **Local User Storage**: Accounts are stored locally in a gitignored `data/users.json` file with hashed passwords (with browser `localStorage` fallback).
+- **Quick Demo Login**: One-click instant access into the dashboard without needing to register.
+- **Automatic Session Recovery**: Seamless session restore on page refresh.
 
 ### 4. Community Reviews & Social Verification
 - **User-Generated Submissions**: Dynamic reviews stored with user identity.
@@ -58,7 +58,6 @@
 ### Prerequisites
 - [Node.js](https://nodejs.org/) (v18 or higher recommended)
 - Google Gemini API Key
-- Supabase Project URL & Anon Key (optional for cloud auth)
 
 ### Installation
 
@@ -78,11 +77,9 @@
    ```bash
    cp .env.example .env.local
    ```
-   Add your keys in `.env.local`:
+   Add your key in `.env.local`:
    ```env
    GEMINI_API_KEY=your_gemini_api_key_here
-   SUPABASE_URL=your_supabase_project_url
-   SUPABASE_ANON_KEY=your_supabase_anon_key
    PORT=8088
    ```
 
@@ -102,7 +99,7 @@ CHE-110/
 ├── manifest.json         # PWA configuration
 ├── favicon.png           # High-resolution favicon
 ├── package.json          # Project dependencies & scripts
-├── server.js             # Node/Express backend for Gemini Vision & Supabase config
+├── server.js             # Node/Express backend for Gemini Vision & local user auth
 ├── .env.example          # Environment variables template
 ├── README.md             # Project documentation
 ├── assets/
@@ -120,7 +117,7 @@ CHE-110/
 │   └── animations.css    # Confetti celebrations and transitions
 └── js/
     ├── mockData.js       # Indian sample reviews and FAQ data
-    ├── auth.js           # Supabase authentication & session persistence
+    ├── auth.js           # Local authentication, Quick Demo Login & session persistence
     └── app.js            # Scanner controller, camera, tabs, reviews, profile
 ```
 

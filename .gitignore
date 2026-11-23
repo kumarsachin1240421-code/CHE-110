@@ -3,6 +3,10 @@
 .env.local
 .env.*.local
 
+# Local user storage (never push to GitHub)
+data/
+users.json
+
 # Node modules
 node_modules/
 npm-debug.log*

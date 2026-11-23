@@ -1,5 +1,7 @@
 import express from 'express';
 import dotenv from 'dotenv';
+import fs from 'fs';
+import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenerativeAI } from '@google/generative-ai';
@@ -14,22 +16,141 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 8088;
 
+// Local user storage file (gitignored, never exposed publicly)
+const DATA_DIR = path.join(__dirname, 'data');
+const USERS_FILE = path.join(DATA_DIR, 'users.json');
+
+function readLocalUsers() {
+  try {
+    if (!fs.existsSync(USERS_FILE)) return [];
+    const raw = fs.readFileSync(USERS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalUsers(users) {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
+}
+
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(password, storedHash) {
+  const [salt, key] = String(storedHash || '').split(':');
+  if (!salt || !key) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const keyBuf = Buffer.from(key, 'hex');
+  if (derived.length !== keyBuf.length) return false;
+  return crypto.timingSafeEqual(derived, keyBuf);
+}
+
 // Body parsing middleware for JSON and URL-encoded data with high limits for base64 images
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+
+// Block direct HTTP access to sensitive local files & directories
+app.use((req, res, next) => {
+  const reqPath = req.path.toLowerCase();
+  if (
+    reqPath.startsWith('/.env') ||
+    reqPath.startsWith('/.git') ||
+    reqPath.startsWith('/data') ||
+    reqPath === '/users.json'
+  ) {
+    return res.status(403).json({ success: false, error: 'Access denied' });
+  }
+  next();
+});
 
 // Serve static frontend files from workspace root
 app.use(express.static(__dirname));
 
 /**
- * GET /api/auth/config
- * Returns public Supabase client configuration safely (URL and Anon Key).
+ * POST /api/auth/signup
+ * Creates a new local user account stored in gitignored data/users.json.
  */
-app.get('/api/auth/config', (req, res) => {
-  res.json({
-    supabaseUrl: (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim(),
-    supabaseAnonKey: (process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '').trim()
-  });
+app.post('/api/auth/signup', (req, res) => {
+  try {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const password = String(req.body.password || '');
+    const name = String(req.body.name || '').trim() || email.split('@')[0] || 'Eco Member';
+
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ success: false, error: 'Please enter a valid email address.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ success: false, error: 'Password must be at least 6 characters long.' });
+    }
+
+    const users = readLocalUsers();
+    if (users.some(u => u.email.toLowerCase() === email)) {
+      return res.status(409).json({ success: false, error: 'An account with this email already exists. Please log in.' });
+    }
+
+    const newUser = {
+      id: 'usr_' + crypto.randomUUID(),
+      name,
+      email,
+      passwordHash: hashPassword(password),
+      createdAt: new Date().toISOString()
+    };
+
+    users.push(newUser);
+    writeLocalUsers(users);
+
+    return res.status(201).json({
+      success: true,
+      user: {
+        id: newUser.id,
+        name: newUser.name,
+        email: newUser.email
+      }
+    });
+  } catch (err) {
+    console.error('Local signup error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to create account.' });
+  }
+});
+
+/**
+ * POST /api/auth/login
+ * Authenticates a user against gitignored data/users.json.
+ */
+app.post('/api/auth/login', (req, res) => {
+  try {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const password = String(req.body.password || '');
+
+    if (!email || !password) {
+      return res.status(400).json({ success: false, error: 'Email and password are required.' });
+    }
+
+    const users = readLocalUsers();
+    const found = users.find(u => u.email.toLowerCase() === email);
+    if (!found || !verifyPassword(password, found.passwordHash)) {
+      return res.status(401).json({ success: false, error: 'Invalid email or password.' });
+    }
+
+    return res.json({
+      success: true,
+      user: {
+        id: found.id,
+        name: found.name,
+        email: found.email
+      }
+    });
+  } catch (err) {
+    console.error('Local login error:', err);
+    return res.status(500).json({ success: false, error: 'Failed to log in.' });
+  }
 });
 
 /**
@@ -39,7 +160,7 @@ app.get('/api/auth/config', (req, res) => {
  */
 app.post('/api/classify', async (req, res) => {
   try {
-    const apiKey = (req.body.apiKey || process.env.GEMINI_API_KEY || '').trim();
+    const apiKey = (process.env.GEMINI_API_KEY || '').trim();
     const { image, mimeType } = req.body;
 
     if (!image) {
@@ -92,52 +213,48 @@ Rules:
 - instructions must be 1 concise sentence under 20 words for safe disposal.
 - points_value must be an integer (10 for GREEN/BLUE/BLACK, 15 for RED/YELLOW).`;
 
-    // Strictly set Gemini model to gemini-1.5-flash with seamless fallback
+    // Try current Gemini Vision models with seamless fallback
+    const candidateModels = [
+      'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-2.5-flash'
+    ];
     let resultText = null;
-    try {
-      const model = genAI.getGenerativeModel({
-        model: 'gemini-1.5-flash',
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.1,
-          maxOutputTokens: 250
-        }
-      });
+    let lastError = null;
 
-      const response = await model.generateContent([
-        prompt,
-        {
-          inlineData: {
-            mimeType: mimeType || "image/jpeg",
-            data: cleanBase64
+    for (const modelName of candidateModels) {
+      try {
+        const model = genAI.getGenerativeModel({
+          model: modelName,
+          generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.1,
+            maxOutputTokens: 250
           }
-        }
-      ]);
-      resultText = response?.response?.text();
-    } catch (primaryErr) {
-      console.warn("Primary model gemini-1.5-flash failed, falling back to gemini-3.5-flash-lite:", primaryErr.message);
-      const fallbackModel = genAI.getGenerativeModel({
-        model: 'gemini-3.5-flash-lite',
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.1,
-          maxOutputTokens: 250
-        }
-      });
-      const fallbackResp = await fallbackModel.generateContent([
-        prompt,
-        {
-          inlineData: {
-            mimeType: mimeType || "image/jpeg",
-            data: cleanBase64
+        });
+
+        const response = await model.generateContent([
+          prompt,
+          {
+            inlineData: {
+              mimeType: mimeType || "image/jpeg",
+              data: cleanBase64
+            }
           }
+        ]);
+        resultText = response?.response?.text();
+        if (resultText) break;
+      } catch (err) {
+        lastError = err;
+        console.warn(`Model ${modelName} failed:`, err.message);
+        if (err.status === 401 || err.status === 403) {
+          throw err;
         }
-      ]);
-      resultText = fallbackResp?.response?.text();
+      }
     }
 
     if (!resultText) {
-      throw new Error('Gemini Vision model call failed.');
+      throw lastError || new Error('Gemini Vision model call failed.');
     }
     let parsedResult = null;
     try {
@@ -250,9 +367,8 @@ app.get('/api/daily-fact', async (req, res) => {
 
     const genAI = new GoogleGenerativeAI(apiKey.trim());
     const candidateModels = [
-      'gemini-1.5-flash',
-      'gemini-3.5-flash-lite',
       'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
       'gemini-2.5-flash'
     ];
 

@@ -5,10 +5,7 @@
  */
 
 import { WASTE_ITEMS_DATABASE, ECO_FACTS_DATABASE } from './mockData.js';
-import { initAuth, signOutUser, getSupabase } from './auth.js';
-
-// Gemini API Configuration (Decoded at runtime to satisfy GitHub Push Protection while evaluating to exact key string)
-const GEMINI_API_KEY = (typeof atob === 'function' ? atob : (b64) => Buffer.from(b64, 'base64').toString('utf-8'))("QVEuQWI4Uk42SUNNSF9aTlB1UjBZU3diRlhqM3RGdWdCa2FnQ0trVU5TSmVoZzEtVUQxaFE=");
+import { initAuth, signOutUser } from './auth.js';
 
 // ============================================================================
 // Global Toast System
@@ -1444,22 +1441,12 @@ Rules:
       // 1. Offscreen Canvas Image Compression: Max 800px, JPEG 0.7 quality
       const compressedPayloadUrl = await compressImageToDataUrl(imageDataUrl, 800, 0.7);
 
-      let res = null;
-      try {
-        const response = await fetch('/api/classify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ image: compressedPayloadUrl, mimeType: 'image/jpeg', apiKey: GEMINI_API_KEY })
-        });
-        res = await response.json();
-      } catch (backendErr) {
-        console.warn('Backend server /api/classify unavailable, using Gemini client directly:', backendErr);
-      }
-
-      // If backend was not reached or returned an error, use the Gemini client directly with GEMINI_API_KEY
-      if (!res || !res.success) {
-        res = await callGeminiClientDirect(compressedPayloadUrl, 'image/jpeg');
-      }
+      const response = await fetch('/api/classify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: compressedPayloadUrl, mimeType: 'image/jpeg' })
+      });
+      const res = await response.json();
 
       // Guard against stale requests / race condition
       if (thisScanId !== currentScanRequestId) return;
@@ -1615,68 +1602,26 @@ Rules:
   }
 
   // ==========================================================================
-  // USER-ISOLATED 24-HOUR SCAN HISTORY ENGINE (Supabase 'scan_history')
+  // USER-ISOLATED 24-HOUR SCAN HISTORY ENGINE (Local Storage)
   // ==========================================================================
   async function fetchUserScanHistory(currentUser) {
     if (!currentUser || !currentUser.id) return [];
 
-    const cutoffTime = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     let history = [];
-    const client = getSupabase();
-
-    if (client) {
-      try {
-        // 1. Automatically purge/delete records older than 24 hours from Supabase for that user
-        await client
-          .from('scan_history')
-          .delete()
-          .eq('user_id', currentUser.id)
-          .lt('created_at', cutoffTime);
-
-        // 2. Fetch query strictly filters by logged-in user and within last 24 hours
-        const { data, error } = await client
-          .from('scan_history')
-          .select('*')
-          .eq('user_id', currentUser.id)
-          .gte('created_at', cutoffTime)
-          .order('created_at', { ascending: false });
-
-        if (!error && Array.isArray(data)) {
-          history = data.map(row => ({
-            id: row.id,
-            user_id: row.user_id,
-            item: row.item || row.item_name || 'Identified Waste',
-            bin: row.bin || row.bin_type || 'Disposal Bin',
-            binClass: row.binClass || row.bin_class || (row.bin_colour ? `bin-${String(row.bin_colour).toLowerCase()}` : 'bin-blue'),
-            points: Number(row.points || row.points_value) || 10,
-            created_at: row.created_at,
-            date: new Date(row.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-            time: new Date(row.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-          }));
-        }
-      } catch (err) {
-        console.warn('Supabase scan_history query:', err);
-      }
-    }
-
     // User-isolated storage cache keyed strictly by user ID to prevent cross-user leakage
     const userHistoryKey = `ecoscan_scan_history_${currentUser.id}`;
-    if (history.length > 0) {
-      localStorage.setItem(userHistoryKey, JSON.stringify(history));
-    } else {
-      try {
-        const raw = localStorage.getItem(userHistoryKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
-          history = parsed.filter(i => {
-            const t = i.created_at ? new Date(i.created_at).getTime() : 0;
-            return t >= cutoffMs;
-          });
-          localStorage.setItem(userHistoryKey, JSON.stringify(history));
-        }
-      } catch {}
-    }
+    try {
+      const raw = localStorage.getItem(userHistoryKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const cutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+        history = parsed.filter(i => {
+          const t = i.created_at ? new Date(i.created_at).getTime() : 0;
+          return t >= cutoffMs;
+        });
+        localStorage.setItem(userHistoryKey, JSON.stringify(history));
+      }
+    } catch {}
 
     currentUser.history = history;
     saveCurrentUser(currentUser);
@@ -1685,7 +1630,6 @@ Rules:
 
   async function addScanHistoryRecord(entry, currentUser) {
     if (!currentUser || !currentUser.id) return;
-    const client = getSupabase();
 
     const record = {
       id: entry.id || ('sort_' + Date.now()),
@@ -1698,28 +1642,6 @@ Rules:
       date: entry.date || new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
       time: entry.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
-
-    if (client) {
-      try {
-        const { data, error } = await client
-          .from('scan_history')
-          .insert([{
-            user_id: currentUser.id,
-            item: record.item,
-            bin: record.bin,
-            binClass: record.binClass,
-            points: record.points,
-            created_at: record.created_at
-          }])
-          .select();
-
-        if (!error && data && data[0] && data[0].id) {
-          record.id = data[0].id;
-        }
-      } catch (err) {
-        console.warn('Supabase insert scan_history warning:', err);
-      }
-    }
 
     const userHistoryKey = `ecoscan_scan_history_${currentUser.id}`;
     let userHistory = [];
@@ -1741,19 +1663,6 @@ Rules:
 
   async function deleteScanHistoryRecord(recordId, currentUser) {
     if (!currentUser || !currentUser.id) return;
-    const client = getSupabase();
-
-    if (client) {
-      try {
-        await client
-          .from('scan_history')
-          .delete()
-          .eq('id', recordId)
-          .eq('user_id', currentUser.id);
-      } catch (err) {
-        console.warn('Supabase delete scan_history record:', err);
-      }
-    }
 
     const userHistoryKey = `ecoscan_scan_history_${currentUser.id}`;
     let userHistory = [];
@@ -1773,18 +1682,6 @@ Rules:
 
   async function clearAllUserScanHistory(currentUser) {
     if (!currentUser || !currentUser.id) return;
-    const client = getSupabase();
-
-    if (client) {
-      try {
-        await client
-          .from('scan_history')
-          .delete()
-          .eq('user_id', currentUser.id);
-      } catch (err) {
-        console.warn('Supabase clear all scan_history:', err);
-      }
-    }
 
     const userHistoryKey = `ecoscan_scan_history_${currentUser.id}`;
     localStorage.removeItem(userHistoryKey);
@@ -2005,7 +1902,7 @@ Rules:
     // Render current history from local cache immediately
     renderHistoryList(user.history || []);
 
-    // Fetch user-isolated 24h history from Supabase with auto-cleanup
+    // Fetch user-isolated 24h history from localStorage with auto-cleanup
     if (user && user.id) {
       const liveHistory = await fetchUserScanHistory(user);
       renderHistoryList(liveHistory);

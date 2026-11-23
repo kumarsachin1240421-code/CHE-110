@@ -477,6 +477,28 @@
   text-decoration: underline;
 }
 
+/* Quick Demo Login Button (Frosted Glass matching Login Card) */
+.btn-demo-glass {
+  background: rgba(8, 28, 20, 0.55);
+  color: var(--color-lime);
+  border: 1px solid rgba(197, 239, 131, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+}
+
+.btn-demo-glass:hover {
+  background: rgba(197, 239, 131, 0.14);
+  border-color: var(--color-lime);
+  color: #FFFFFF;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(197, 239, 131, 0.22);
+}
+
+.btn-demo-glass:active {
+  transform: scale(0.98);
+}
+
 /* Divider switch */
 .auth-divider-switch {
   display: flex;

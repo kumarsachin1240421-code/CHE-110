@@ -1,73 +1,40 @@
 /**
- * EcoScan AI - Supabase Authentication Controller
- * Connects Supabase authentication and database using environment variables securely.
+ * EcoScan AI - Local Authentication Controller
+ * Uses local server JSON storage (gitignored data/users.json) with browser localStorage fallback,
+ * plus one-click Quick Demo Login.
  */
 
-// Supabase Configuration Keys (configured in .env / .env.local or customized here)
-const SUPABASE_URL = "https://puddxwwngaxsvezuevuw.supabase.co";
-const SUPABASE_ANON_KEY = "sb_publishable_pPtGWp9wYBLDQjQ5RMdaQA_WhNsdhL3";
-
-export let supabase = null;
+const CURRENT_USER_KEY = "ecoscan_current_user";
+const FALLBACK_USERS_KEY = "ecoscan_local_users";
 
 /**
- * Initializes the Supabase client safely with provided or environment variables
+ * Formats an authenticated user object into an EcoScan AI user profile
  */
-function createSupabaseInstance(url, key) {
-  if (!url || !key || url === "your_supabase_url_here" || !url.startsWith("http")) {
-    return null;
-  }
-  try {
-    if (typeof window !== "undefined" && window.supabase && typeof window.supabase.createClient === "function") {
-      return window.supabase.createClient(url, key, {
-        auth: {
-          persistSession: true,
-          autoRefreshToken: true,
-          detectSessionInUrl: true
-        }
-      });
-    }
-  } catch (err) {
-    console.warn("Supabase client initialization warning:", err);
-  }
-  return null;
-}
-
-// Helper to safely get or initialize the Supabase client
-export function getSupabase() {
-  if (!supabase) {
-    supabase = createSupabaseInstance(SUPABASE_URL, SUPABASE_ANON_KEY);
-  }
-  return supabase;
-}
-
-// Initial attempt using declared constants
-supabase = createSupabaseInstance(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-/**
- * Formats a Supabase User object into an EcoScan AI user profile
- */
-function formatUserData(supaUser, fallbackName = "") {
-  if (!supaUser) return null;
-  const metadata = supaUser.user_metadata || {};
+function buildUserProfile(authUser, fallbackName = "") {
+  if (!authUser) return null;
   let existingUser = null;
   try {
-    existingUser = JSON.parse(localStorage.getItem("ecoscan_current_user") || "null");
+    existingUser = JSON.parse(localStorage.getItem(CURRENT_USER_KEY) || "null");
   } catch {}
 
   const isSameUser = Boolean(
     existingUser && (
-      (existingUser.id && supaUser.id && existingUser.id === supaUser.id) ||
-      (existingUser.email && supaUser.email && existingUser.email.toLowerCase() === supaUser.email.toLowerCase())
+      (existingUser.id && authUser.id && existingUser.id === authUser.id) ||
+      (existingUser.email && authUser.email && existingUser.email.toLowerCase() === authUser.email.toLowerCase())
     )
   );
 
-  const displayName = metadata.name || fallbackName || (supaUser.email ? supaUser.email.split("@")[0] : "Eco Member");
+  const displayName =
+    authUser.name ||
+    fallbackName ||
+    (isSameUser && existingUser?.name) ||
+    (authUser.email ? authUser.email.split("@")[0] : "Eco Member");
 
   return {
-    id: supaUser.id,
+    id: authUser.id || (isSameUser && existingUser?.id) || ("usr_" + Date.now()),
     name: displayName,
-    email: supaUser.email || "",
-    avatar: metadata.avatar || (isSameUser ? existingUser?.avatar : null),
+    email: authUser.email || "",
+    avatar: authUser.avatar || (isSameUser ? existingUser?.avatar : null),
     points: isSameUser ? (existingUser?.points ?? 0) : 0,
     sorts: isSameUser ? (existingUser?.sorts ?? 0) : 0,
     scans: isSameUser ? (existingUser?.scans ?? 0) : 0,
@@ -78,30 +45,23 @@ function formatUserData(supaUser, fallbackName = "") {
 }
 
 /**
- * Signs out the current user from Supabase and clears local session
+ * Signs out the current user and clears active local session
  */
 export async function signOutUser() {
-  const client = getSupabase();
-  if (client) {
-    try {
-      await client.auth.signOut();
-    } catch (err) {
-      console.warn("Supabase signOut error:", err);
-    }
-  }
   try {
-    localStorage.removeItem("ecoscan_current_user");
+    localStorage.removeItem(CURRENT_USER_KEY);
   } catch {}
 }
 
 /**
- * Initializes Authentication, UI tabs, Form validation, and Session Persistence
+ * Initializes Authentication, UI tabs, Form validation, Quick Demo Login, and Session Persistence
  */
 export function initAuth(showToast, onAuthSuccess) {
   const loginTabBtn = document.getElementById("tab-login");
   const signupTabBtn = document.getElementById("tab-signup");
   const authForm = document.getElementById("auth-form");
   const authSubmitBtn = document.getElementById("auth-submit-btn");
+  const quickDemoLoginBtn = document.getElementById("quick-demo-login-btn");
   const authTitle = document.getElementById("auth-title");
   const signupFieldsWrap = document.getElementById("signup-fields-wrap");
   const authSwitchLink = document.getElementById("auth-switch-link");
@@ -113,80 +73,6 @@ export function initAuth(showToast, onAuthSuccess) {
   const eyeIcon = document.getElementById("eye-icon");
 
   let currentMode = "login"; // 'login' or 'signup'
-
-  // Helper to attach auth state listener
-  function attachAuthListener() {
-    const client = getSupabase();
-    if (!client || client._authListenerAttached) return;
-    try {
-      client.auth.onAuthStateChange((event, session) => {
-        if (event === "SIGNED_IN" && session?.user) {
-          const user = formatUserData(session.user);
-          localStorage.setItem("ecoscan_current_user", JSON.stringify(user));
-          if (typeof onAuthSuccess === "function") {
-            onAuthSuccess(user);
-          }
-        } else if (event === "SIGNED_OUT") {
-          const user = JSON.parse(localStorage.getItem("ecoscan_current_user") || "null");
-          if (user) {
-            user.isLoggedIn = false;
-            localStorage.setItem("ecoscan_current_user", JSON.stringify(user));
-          }
-        }
-      });
-      client._authListenerAttached = true;
-    } catch (e) {
-      console.warn("Could not attach auth listener:", e);
-    }
-  }
-
-  // Fetch server-provided environment variables if available (.env / .env.local)
-  async function syncEnvironmentConfig() {
-    try {
-      const res = await fetch("/api/auth/config");
-      const config = await res.json();
-      const activeUrl = config.supabaseUrl && config.supabaseUrl !== "your_supabase_url_here" ? config.supabaseUrl : SUPABASE_URL;
-      const activeAnonKey = config.supabaseAnonKey && config.supabaseAnonKey !== "your_supabase_anon_key_here" ? config.supabaseAnonKey : SUPABASE_ANON_KEY;
-
-      if (activeUrl && activeAnonKey && activeUrl !== "your_supabase_url_here" && activeUrl.startsWith("http")) {
-        supabase = createSupabaseInstance(activeUrl, activeAnonKey);
-        attachAuthListener();
-      }
-    } catch (e) {
-      console.warn("Could not query /api/auth/config:", e);
-    }
-
-    // Check session persistence on page refresh using supabase.auth.getSession()
-    await restoreSession();
-  }
-
-  // Restore active session on page refresh
-  async function restoreSession() {
-    const client = getSupabase();
-    if (!client) return;
-    try {
-      const { data, error } = await client.auth.getSession();
-      if (error) {
-        console.warn("Supabase getSession error:", error);
-        return;
-      }
-      if (data && data.session && data.session.user) {
-        const user = formatUserData(data.session.user);
-        localStorage.setItem("ecoscan_current_user", JSON.stringify(user));
-        if (typeof onAuthSuccess === "function") {
-          onAuthSuccess(user);
-        }
-      }
-    } catch (err) {
-      console.warn("Error restoring Supabase session:", err);
-    }
-  }
-
-  // Attach listener if client is already initialized
-  attachAuthListener();
-
-  // Kick off environment sync & session restoration
-  syncEnvironmentConfig();
 
   function setMode(mode) {
     currentMode = mode;
@@ -241,34 +127,71 @@ export function initAuth(showToast, onAuthSuccess) {
     });
   }
 
-  // Forgot password handler
+  // Forgot password handler (local mode)
   if (forgotPasswordLink) {
-    forgotPasswordLink.addEventListener("click", async (e) => {
+    forgotPasswordLink.addEventListener("click", (e) => {
       e.preventDefault();
-      const email = emailInput?.value.trim();
-      if (!email || !email.includes("@")) {
-        showToast("Enter Email", "Please enter your email address to receive password reset instructions.", "info");
-        return;
-      }
-      const client = getSupabase();
-      if (client) {
-        try {
-          const { error } = await client.auth.resetPasswordForEmail(email);
-          if (error) {
-            showToast("Reset Notice", error.message, "warning");
-          } else {
-            showToast("Reset Link Sent", "Check your inbox for password reset instructions.", "success");
-          }
-        } catch (err) {
-          showToast("Reset Error", err.message, "warning");
-        }
-      } else {
-        showToast("Password Reset", "Add live SUPABASE_URL to .env to enable email password resets.", "info");
+      showToast(
+        "Local Account Mode",
+        "You can create a new local account or use Quick Demo Login to enter right away.",
+        "info"
+      );
+    });
+  }
+
+  // Quick Demo Login Handler
+  if (quickDemoLoginBtn) {
+    quickDemoLoginBtn.addEventListener("click", () => {
+      const demoUser = buildUserProfile(
+        {
+          id: "usr_demo_ecoscan",
+          name: "Eco Demo",
+          email: "demo@ecoscan.ai"
+        },
+        "Eco Demo"
+      );
+      localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(demoUser));
+      showToast("Quick Demo Login", "Welcome to EcoScan AI Dashboard!", "success");
+      if (typeof onAuthSuccess === "function") {
+        onAuthSuccess(demoUser);
       }
     });
   }
 
-  // Form Submission: Real Supabase Authentication
+  // Browser localStorage fallback (used only when backend API is unavailable, e.g. static GitHub Pages)
+  function fallbackBrowserAuth(email, password, name, isSignup) {
+    let users = [];
+    try {
+      users = JSON.parse(localStorage.getItem(FALLBACK_USERS_KEY) || "[]");
+    } catch {}
+
+    const normalizedEmail = email.toLowerCase();
+    const existing = users.find((u) => u.email.toLowerCase() === normalizedEmail);
+
+    if (isSignup) {
+      if (existing) {
+        showToast("Registration Failed", "An account with this email already exists. Please log in.", "warning");
+        return null;
+      }
+      const newRecord = {
+        id: "usr_" + Date.now(),
+        name: name || email.split("@")[0] || "Eco Member",
+        email: normalizedEmail,
+        password
+      };
+      users.push(newRecord);
+      localStorage.setItem(FALLBACK_USERS_KEY, JSON.stringify(users));
+      return buildUserProfile(newRecord, newRecord.name);
+    }
+
+    if (!existing || existing.password !== password) {
+      showToast("Authentication Failed", "Invalid email or password.", "warning");
+      return null;
+    }
+    return buildUserProfile(existing, existing.name);
+  }
+
+  // Form Submission: Local JSON File Auth (with browser fallback)
   if (authForm) {
     authForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -285,145 +208,70 @@ export function initAuth(showToast, onAuthSuccess) {
         return;
       }
 
+      const isSignup = currentMode === "signup";
+      const displayName = nameInput?.value.trim() || email.split("@")[0];
+
       authSubmitBtn.disabled = true;
-      authSubmitBtn.textContent = currentMode === "signup" ? "Registering..." : "Verifying...";
+      authSubmitBtn.textContent = isSignup ? "Registering..." : "Verifying...";
 
-      const client = getSupabase();
+      try {
+        const endpoint = isSignup ? "/api/auth/signup" : "/api/auth/login";
+        const payload = isSignup ? { name: displayName, email, password } : { email, password };
 
-      // Mode A: Sign Up via supabase.auth.signUp()
-      if (currentMode === "signup") {
-        const displayName = nameInput?.value.trim() || email.split("@")[0];
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
 
-        if (client) {
-          try {
-            const { data, error } = await client.auth.signUp({
-              email: email,
-              password: password,
-              options: {
-                data: {
-                  name: displayName
-                }
-              }
-            });
-
-            authSubmitBtn.disabled = false;
-            authSubmitBtn.textContent = "Create account";
-
-            if (error) {
-              showToast("Registration Failed", error.message, "warning");
-              return;
-            }
-
-            if (data && data.user) {
-              // If email confirmation is required by Supabase settings:
-              if (!data.session) {
-                showToast("Account Created!", "Please check your email to confirm your account, then log in.", "success");
-                setMode("login");
-                return;
-              }
-
-              const user = formatUserData(data.user, displayName);
-              localStorage.setItem("ecoscan_current_user", JSON.stringify(user));
-              showToast("Account Created!", `Welcome to EcoScan AI, ${displayName}!`, "success");
-              if (typeof onAuthSuccess === "function") {
-                onAuthSuccess(user);
-              }
-              return;
-            }
-          } catch (err) {
-            authSubmitBtn.disabled = false;
-            authSubmitBtn.textContent = "Create account";
-            showToast("Signup Error", err.message || "Failed to create account.", "warning");
-            return;
-          }
-        } else {
-          // If keys are placeholder
-          showToast("Supabase Notice", "Add your SUPABASE_URL & SUPABASE_ANON_KEY to .env or .env.local for live authentication.", "info");
-          fallbackLocalAuth(email, displayName, true);
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) {
+          throw new Error("LOCAL_SERVER_UNAVAILABLE");
         }
-      }
-      // Mode B: Log In via supabase.auth.signInWithPassword()
-      else {
-        if (client) {
-          try {
-            const { data, error } = await client.auth.signInWithPassword({
-              email: email,
-              password: password
-            });
 
-            authSubmitBtn.disabled = false;
-            authSubmitBtn.textContent = "Log in";
+        const result = await response.json();
 
-            if (error) {
-              // Strictly reject incorrect passwords or nonexistent users
-              showToast("Authentication Failed", error.message || "Invalid login credentials.", "warning");
-              return;
-            }
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = isSignup ? "Create account" : "Log in";
 
-            if (data && data.user) {
-              const user = formatUserData(data.user);
-              localStorage.setItem("ecoscan_current_user", JSON.stringify(user));
-              showToast("Welcome back!", `Logged into EcoScan AI Dashboard.`, "success");
-              if (typeof onAuthSuccess === "function") {
-                onAuthSuccess(user);
-              }
-              return;
-            }
-          } catch (err) {
-            authSubmitBtn.disabled = false;
-            authSubmitBtn.textContent = "Log in";
-            showToast("Login Error", err.message || "Failed to log in with Supabase.", "warning");
-            return;
+        if (!response.ok || !result.success) {
+          showToast(
+            isSignup ? "Registration Failed" : "Authentication Failed",
+            result.error || "Invalid login credentials.",
+            "warning"
+          );
+          return;
+        }
+
+        const user = buildUserProfile(result.user, displayName);
+        localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+        showToast(
+          isSignup ? "Account Created!" : `Welcome back, ${user.name}!`,
+          "Logged into your EcoScan AI Dashboard.",
+          "success"
+        );
+        if (typeof onAuthSuccess === "function") {
+          onAuthSuccess(user);
+        }
+      } catch (err) {
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = isSignup ? "Create account" : "Log in";
+
+        // Fallback to browser localStorage if running as static site without Node backend
+        const user = fallbackBrowserAuth(email, password, displayName, isSignup);
+        if (user) {
+          localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
+          showToast(
+            isSignup ? "Account Created!" : `Welcome back, ${user.name}!`,
+            "Logged into your EcoScan AI Dashboard.",
+            "success"
+          );
+          if (typeof onAuthSuccess === "function") {
+            onAuthSuccess(user);
           }
-        } else {
-          showToast("Supabase Notice", "Add your SUPABASE_URL & SUPABASE_ANON_KEY to .env or .env.local for live authentication.", "info");
-          fallbackLocalAuth(email, "", false);
         }
       }
     });
-  }
-
-  // Graceful fallback for initial prototyping when placeholder credentials are still present
-  function fallbackLocalAuth(email, name, isSignup) {
-    let existingUser = null;
-    try {
-      existingUser = JSON.parse(localStorage.getItem("ecoscan_current_user") || "null");
-    } catch {}
-
-    const isSameUser = Boolean(
-      existingUser && existingUser.email && existingUser.email.toLowerCase() === email.toLowerCase()
-    );
-
-    const displayName = isSignup
-      ? name || "Eco Member"
-      : isSameUser && existingUser?.name
-      ? existingUser.name
-      : email.split("@")[0].charAt(0).toUpperCase() + email.split("@")[0].slice(1);
-
-    const user = {
-      id: isSameUser && existingUser?.id ? existingUser.id : ("usr_" + Date.now()),
-      name: displayName,
-      email: email,
-      avatar: isSameUser ? (existingUser?.avatar || null) : null,
-      points: isSameUser ? (existingUser?.points ?? 0) : 0,
-      sorts: isSameUser ? (existingUser?.sorts ?? 0) : 0,
-      scans: isSameUser ? (existingUser?.scans ?? 0) : 0,
-      history: isSameUser ? (existingUser?.history || []) : [],
-      recentScans: isSameUser ? (existingUser?.recentScans || []) : [],
-      isLoggedIn: true
-    };
-
-    localStorage.setItem("ecoscan_current_user", JSON.stringify(user));
-    if (authSubmitBtn) {
-      authSubmitBtn.disabled = false;
-      authSubmitBtn.textContent = isSignup ? "Create account" : "Log in";
-    }
-
-    showToast(isSignup ? "Account Created!" : `Welcome back, ${displayName}!`, "Logged into your EcoScan AI Dashboard.", "success");
-
-    if (typeof onAuthSuccess === "function") {
-      onAuthSuccess(user);
-    }
   }
 
   attachSwitchListeners();
