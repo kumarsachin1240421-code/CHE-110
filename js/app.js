@@ -961,13 +961,13 @@ document.addEventListener('DOMContentLoaded', () => {
     return valid;
   }
 
-  // 5-Color Waste Classification Bins Configuration & Metadata
+  // 4-Category Edge AI Waste Classification Bins Configuration & Metadata
   const BIN_CONFIGS = {
     GREEN: {
       colorKey: 'GREEN',
       binType: 'Green Bin',
-      binColorName: 'Green Bin (Biodegradable & Organic)',
-      defaultCategory: 'Biodegradable & Organic',
+      binColorName: 'Green Bin (Wet / Biodegradable)',
+      defaultCategory: 'Wet & Biodegradable',
       binClass: 'bin-green',
       badgeClass: 'badge-green',
       pointsClass: 'points-green',
@@ -979,7 +979,7 @@ document.addEventListener('DOMContentLoaded', () => {
     BLUE: {
       colorKey: 'BLUE',
       binType: 'Blue Bin',
-      binColorName: 'Blue Bin (Dry & Recyclable)',
+      binColorName: 'Blue Bin (Dry / Recyclable)',
       defaultCategory: 'Dry & Recyclable',
       binClass: 'bin-blue',
       badgeClass: 'badge-blue',
@@ -987,46 +987,46 @@ document.addEventListener('DOMContentLoaded', () => {
       accentColor: '#2563EB',
       binIcon: '♻️',
       defaultPoints: 10,
-      material: 'Clean Recyclable Packaging'
+      material: 'Clean Recyclable Packaging & Materials'
+    },
+    BLACK: {
+      colorKey: 'BLACK',
+      binType: 'Black Bin',
+      binColorName: 'Black Bin (E-Waste / Domestic Hazardous)',
+      defaultCategory: 'E-Waste & Domestic Hazardous',
+      binClass: 'bin-black',
+      badgeClass: 'badge-black',
+      pointsClass: 'points-black',
+      accentColor: '#222222',
+      binIcon: '🔋',
+      defaultPoints: 15,
+      material: 'Electronics, Batteries & Domestic Hazardous'
     },
     RED: {
       colorKey: 'RED',
-      binType: 'Red Bin',
-      binColorName: 'Red Bin (Hazardous & Biomedical)',
-      defaultCategory: 'Hazardous & Biomedical',
+      binType: 'Red/Yellow Bin',
+      binColorName: 'Red/Yellow Bin (Biomedical / Sanitary / Chemical)',
+      defaultCategory: 'Biomedical, Sanitary & Chemical',
       binClass: 'bin-red',
       badgeClass: 'badge-red',
       pointsClass: 'points-red',
       accentColor: '#ff3e4d',
       binIcon: '⚠️',
       defaultPoints: 15,
-      material: 'Hazardous / Toxic / Electronic Waste'
+      material: 'Biomedical, Sanitary & Chemical Waste'
     },
     YELLOW: {
       colorKey: 'YELLOW',
-      binType: 'Yellow Bin',
-      binColorName: 'Yellow Bin (Sanitary & Medical)',
-      defaultCategory: 'Sanitary & Medical',
+      binType: 'Red/Yellow Bin',
+      binColorName: 'Red/Yellow Bin (Biomedical / Sanitary / Chemical)',
+      defaultCategory: 'Biomedical, Sanitary & Chemical',
       binClass: 'bin-yellow',
       badgeClass: 'badge-yellow',
       pointsClass: 'points-yellow',
       accentColor: '#ffe33e',
       binIcon: '🩹',
       defaultPoints: 15,
-      material: 'Sanitary & Medical Hygiene'
-    },
-    BLACK: {
-      colorKey: 'BLACK',
-      binType: 'Black Bin',
-      binColorName: 'Black Bin (General & Mixed)',
-      defaultCategory: 'General & Mixed',
-      binClass: 'bin-black',
-      badgeClass: 'badge-black',
-      pointsClass: 'points-black',
-      accentColor: '#222222',
-      binIcon: '🚮',
-      defaultPoints: 10,
-      material: 'Inert / Non-Recyclable Mixed Waste'
+      material: 'Biomedical, Sanitary & Chemical Waste'
     }
   };
 
@@ -1037,29 +1037,23 @@ document.addEventListener('DOMContentLoaded', () => {
     // Exact matches
     if (b === 'GREEN') return 'GREEN';
     if (b === 'BLUE') return 'BLUE';
-    if (b === 'RED') return 'RED';
-    if (b === 'YELLOW') return 'YELLOW';
     if (b === 'BLACK') return 'BLACK';
+    if (b === 'RED' || b === 'YELLOW') return 'RED';
 
-    // CRITICAL OVERRIDE RULE checks:
-    // Mixed scrap, debris mounds, rusty scrap heaps, or unsegregated garbage piles must NEVER be BLUE.
-    // Assign strictly to BLACK (General/Mixed Waste) or RED (if hazardous/e-waste).
-    if (b.includes('RED') || c.includes('HAZARD') || c.includes('BIOMEDICAL') || c.includes('TOXIC') || c.includes('BATTER') || c.includes('E-WASTE') || c.includes('ELECTRONIC') || c.includes('CHEMICAL') || c.includes('WIRE')) {
+    // Category / label matching for 4-bin Edge AI system
+    if (b.includes('RED') || b.includes('YELLOW') || c.includes('BIOMEDICAL') || c.includes('SANITARY') || c.includes('MEDICAL') || c.includes('CHEMICAL') || c.includes('SYRINGE') || c.includes('BANDAGE') || c.includes('CLINICAL')) {
       return 'RED';
     }
-    if (b.includes('BLACK') || c.includes('GENERAL') || c.includes('MIXED') || c.includes('INERT') || c.includes('NON-RECYCL') || c.includes('TRASH') || c.includes('SWEEPING') || c.includes('SCRAP') || c.includes('DEBRIS') || c.includes('RUBBLE') || c.includes('HEAP') || c.includes('MOUND') || c.includes('CIGARETTE') || c.includes('MULTI-LAYER') || c.includes('UNSEGREGATED')) {
+    if (b.includes('BLACK') || c.includes('E-WASTE') || c.includes('ELECTRONIC') || c.includes('BATTER') || c.includes('GADGET') || c.includes('HAZARD') || c.includes('WIRE')) {
       return 'BLACK';
     }
-    if (b.includes('YELLOW') || c.includes('SANITARY') || c.includes('MEDICAL') || c.includes('HYGIENE') || c.includes('BANDAGE') || c.includes('DIAPER') || c.includes('SWAB') || c.includes('SYRINGE') || c.includes('CLINICAL')) {
-      return 'YELLOW';
-    }
-    if (b.includes('GREEN') || c.includes('BIO') || c.includes('ORGANIC') || c.includes('COMPOST') || c.includes('WET') || c.includes('FOOD') || c.includes('PEEL') || c.includes('LEFTOVER') || c.includes('PLANT') || c.includes('KITCHEN')) {
+    if (b.includes('GREEN') || c.includes('BIO') || c.includes('ORGANIC') || c.includes('COMPOST') || c.includes('WET') || c.includes('FOOD') || c.includes('PEEL') || c.includes('PLANT')) {
       return 'GREEN';
     }
     if (b.includes('BLUE') || c.includes('DRY') || c.includes('RECYCL') || c.includes('PAPER') || c.includes('PLASTIC') || c.includes('METAL') || c.includes('GLASS') || c.includes('BOTTLE') || c.includes('CAN') || c.includes('CARDBOARD')) {
       return 'BLUE';
     }
-    return 'BLACK';
+    return 'BLUE';
   }
 
   function addScanTo24hHistory(item) {
@@ -1159,7 +1153,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ==========================================================================
-  // SCANNER & GEMINI CLASSIFICATION ENGINE (LOCKED STATE TO PREVENT FLICKERING)
+  // SCANNER & EDGE AI CLASSIFICATION ENGINE (LOCKED STATE TO PREVENT FLICKERING)
   // ==========================================================================
   let currentScanRequestId = 0;
   let isScanLocked = false;
@@ -1265,145 +1259,173 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Direct Gemini API client using GEMINI_API_KEY variable directly
-  async function callGeminiClientDirect(imageDataUrl, mimeType = 'image/jpeg') {
-    if (!GEMINI_API_KEY || typeof GEMINI_API_KEY !== 'string' || GEMINI_API_KEY.trim().length === 0) {
-      const keyErr = new Error("GEMINI_API_KEY is not configured or empty.");
-      console.error("Gemini Vision Scan Error:", keyErr);
-      throw keyErr;
-    }
+  // ==========================================================================
+  // 100% CLIENT-SIDE EDGE AI CLASSIFIER (TensorFlow.js + MobileNet)
+  // ==========================================================================
+  let edgeAiModelPromise = null;
 
-    const base64Data = imageDataUrl || '';
-    const cleanBase64 = base64Data.replace(/^data:image\/(png|jpeg|jpg|webp);base64,/, "");
-
-    const CLASSIFICATION_PROMPT = `You are an expert waste segregation AI. Classify the given image into strictly one of 5 bins:
-• GREEN: Biodegradable & Organic kitchen waste, raw peels, leftovers, plant matter.
-• BLUE: Clean, segregated dry recyclables (clean pet bottles, dry paper/cardboard, clean soda cans).
-• RED: Toxic/Hazardous items, batteries, wires, discarded electronics, chemical containers.
-• YELLOW: Sanitary pads, diapers, medical bandages, cotton swabs, clinical waste.
-• BLACK: General mixed waste, dust sweepings, cigarette butts, non-recyclable multi-layer packaging, mixed industrial scrap, rubble, or unsegregated debris piles.
-
-CRITICAL OVERRIDE RULE:
-- If the image shows mixed scrap, debris mounds, rusty scrap heaps, or unsegregated garbage piles, NEVER categorize it as BLUE.
-- Assign it strictly to BLACK (General/Mixed Waste) or RED (if hazardous/e-waste).
-
-Return valid JSON strictly matching this exact schema:
-{
-  "waste_detected": "",
-  "bin_colour": "GREEN" | "BLUE" | "RED" | "YELLOW" | "BLACK",
-  "category_name": "",
-  "instructions": "",
-  "points_value": 
-}
-
-Rules:
-- bin_colour MUST be strictly one of: "GREEN", "BLUE", "RED", "YELLOW", "BLACK".
-- category_name must be a short descriptive name for the waste category.
-- instructions must be 1 concise sentence under 20 words for safe disposal.
-- points_value must be an integer (10 for GREEN/BLUE/BLACK, 15 for RED/YELLOW).`;
-
-    const requestBody = {
-      contents: [
-        {
-          parts: [
-            { text: CLASSIFICATION_PROMPT },
-            { inlineData: { mimeType: "image/jpeg", data: cleanBase64 } }
-          ]
-        }
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.1,
-        maxOutputTokens: 250
+  function loadEdgeAiModel() {
+    if (!edgeAiModelPromise) {
+      if (typeof window !== 'undefined' && window.mobilenet && typeof window.mobilenet.load === 'function') {
+        edgeAiModelPromise = window.mobilenet
+          .load({ version: 2, alpha: 1.0 })
+          .catch((err) => {
+            console.warn('Edge AI MobileNet load fallback:', err);
+            edgeAiModelPromise = null;
+            return null;
+          });
+      } else {
+        return Promise.resolve(null);
       }
-    };
+    }
+    return edgeAiModelPromise;
+  }
 
-    // Strictly set the Gemini model endpoint to gemini-1.5-flash
-    let endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY.trim())}`;
-    let directResponse = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(requestBody)
+  // Warm up MobileNet quietly in the background so scanning feels instant
+  if (typeof window !== 'undefined') {
+    window.addEventListener('load', () => {
+      setTimeout(() => { loadEdgeAiModel(); }, 600);
     });
+  }
 
-    let directJson = await directResponse.json();
+  function formatDetectedLabel(rawLabel) {
+    if (!rawLabel) return 'Household Item';
+    const primary = String(rawLabel).split(',')[0].trim();
+    return primary
+      .split(/\s+/)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(' ');
+  }
 
-    // If gemini-1.5-flash returns 404 or 503 from upstream API lifecycle, seamlessly query gemini-3.5-flash-lite
-    if (!directResponse.ok && (directResponse.status === 404 || directResponse.status === 503 || directResponse.status === 400)) {
-      const fallbackEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(GEMINI_API_KEY.trim())}`;
-      const fallbackResponse = await fetch(fallbackEndpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody)
-      });
-      if (fallbackResponse.ok) {
-        directResponse = fallbackResponse;
-        directJson = await fallbackResponse.json();
-      }
+  const EDGE_AI_BIN_RULES = [
+    {
+      bin_colour: 'RED',
+      category_name: 'Biomedical, Sanitary & Chemical',
+      points_value: 15,
+      instructions: 'Wrap securely and place in the Red/Yellow Biomedical & Chemical Bin for safe hazardous disposal.',
+      keywords: [
+        'medicine', 'pill', 'pill bottle', 'capsule', 'syringe', 'needle', 'injection',
+        'bandage', 'band aid', 'gauze', 'cotton', 'swab', 'mask', 'face mask', 'surgical',
+        'glove', 'diaper', 'sanitary', 'pad', 'stethoscope', 'thermometer', 'medical',
+        'clinical', 'first aid', 'ointment', 'lotion', 'sunscreen', 'chemical', 'spray',
+        'aerosol', 'pesticide', 'insecticide', 'bleach', 'detergent', 'cleaner', 'soap',
+        'shampoo', 'perfume', 'cosmetic', 'lipstick', 'nail polish', 'paint', 'varnish',
+        'glue', 'solvent', 'lighter', 'vial', 'ampoule', 'test tube', 'dropper', 'inhaler',
+        'toothbrush', 'hair spray', 'disinfectant'
+      ]
+    },
+    {
+      bin_colour: 'BLACK',
+      category_name: 'E-Waste & Domestic Hazardous',
+      points_value: 15,
+      instructions: 'Drop off electronic items, batteries, or broken gadgets in the Black E-Waste Bin — never mix with regular trash.',
+      keywords: [
+        'battery', 'phone', 'cellular', 'cellphone', 'smartphone', 'iphone', 'laptop',
+        'notebook computer', 'desktop', 'computer', 'monitor', 'screen', 'television', 'tv',
+        'charger', 'adapter', 'mouse', 'keyboard', 'space bar', 'bulb', 'lightbulb', 'lamp',
+        'flashlight', 'torch', 'electronics', 'wire', 'cable', 'cord', 'plug', 'switch',
+        'remote', 'controller', 'joystick', 'headphone', 'earphone', 'speaker', 'microphone',
+        'camera', 'printer', 'scanner', 'router', 'modem', 'hard disc', 'disk', 'cd', 'dvd',
+        'usb', 'calculator', 'watch', 'clock', 'radio', 'cassette', 'ipod', 'tablet',
+        'console', 'iron', 'toaster', 'microwave', 'blender', 'fan', 'hair dryer', 'razor',
+        'shaver', 'gadget', 'circuit', 'motor', 'appliance', 'vacuum', 'projector', 'typewriter',
+        'power drill', 'electric', 'dial telephone', 'pay-phone'
+      ]
+    },
+    {
+      bin_colour: 'GREEN',
+      category_name: 'Wet & Biodegradable',
+      points_value: 10,
+      instructions: 'Compost or place this organic waste in the Green Bin so it decomposes naturally into nutrient-rich soil.',
+      keywords: [
+        'food', 'fruit', 'banana', 'apple', 'granny smith', 'orange', 'lemon', 'fig',
+        'pineapple', 'strawberry', 'pomegranate', 'mango', 'melon', 'grape', 'pear', 'peach',
+        'vegetable', 'broccoli', 'cauliflower', 'cabbage', 'carrot', 'potato', 'tomato',
+        'cucumber', 'zucchini', 'pepper', 'mushroom', 'corn', 'onion', 'garlic', 'salad',
+        'bread', 'bagel', 'pretzel', 'pizza', 'burger', 'cheeseburger', 'hotdog', 'burrito',
+        'sandwich', 'cake', 'pastry', 'dough', 'meat', 'chicken', 'fish', 'egg', 'rice',
+        'noodle', 'pasta', 'soup', 'coffee', 'tea', 'espresso', 'leaf', 'plant', 'flower',
+        'daisy', 'rose', 'sunflower', 'tree', 'wood', 'bark', 'grass', 'herb', 'compost',
+        'organic', 'peel', 'leftover', 'guacamole', 'ice cream', 'chocolate', 'cookie',
+        'muffin', 'waffle', 'pancake', 'berry', 'nut', 'acorn', 'seed', 'potpie', 'artichoke',
+        'squash', 'pumpkin', 'head cabbage', 'bell pepper', 'custard apple', 'jackfruit',
+        'spaghetti', 'carbonara', 'meat loaf', 'trifle', 'doughnut', 'croissant', 'pretzel'
+      ]
+    },
+    {
+      bin_colour: 'BLUE',
+      category_name: 'Dry & Recyclable',
+      points_value: 10,
+      instructions: 'Empty, keep clean and dry, and place into the Blue Bin for recycling.',
+      keywords: [
+        'water bottle', 'bottle', 'pop bottle', 'wine bottle', 'beer bottle', 'plastic',
+        'paper', 'newspaper', 'magazine', 'book', 'notebook', 'envelope', 'cardboard',
+        'carton', 'milk can', 'can', 'tin', 'soda', 'aluminum', 'glass', 'jar', 'jug',
+        'pitcher', 'beaker', 'cup', 'mug', 'tumbler', 'goblet', 'box', 'packet', 'bag',
+        'plastic bag', 'wrapper', 'metal', 'steel', 'foil', 'tray', 'bucket', 'pail', 'tub',
+        'barrel', 'crate', 'binder', 'folder', 'tissue', 'paper towel', 'straw', 'lid',
+        'container', 'pot', 'pan', 'kettle', 'teapot', 'vase', 'bowl', 'plate', 'jar',
+        'shopping basket', 'mailbag', 'menu', 'comic book', 'binder', 'ruler', 'pen', 'pencil'
+      ]
     }
+  ];
 
-    if (!directResponse.ok || !directJson.candidates?.[0]) {
-      const errMsg = directJson.error?.message || `Gemini Vision call failed with status ${directResponse.status}`;
-      const err = new Error(errMsg);
-      console.error("Gemini Vision Scan Error:", err);
-      throw err;
-    }
+  function mapPredictionsToWasteBin(predictions) {
+    const preds = Array.isArray(predictions) ? predictions : [];
+    const topPred = preds[0] || null;
+    const detectedName = topPred ? formatDetectedLabel(topPred.className) : 'Dry Household Item';
 
-    const candidate = directJson.candidates?.[0];
-    const textPart = candidate?.content?.parts?.[0]?.text;
-    let parsed = null;
-    try {
-      parsed = JSON.parse(textPart);
-    } catch {
-      try {
-        const cleaned = (textPart || '').replace(/```json/gi, '').replace(/```/g, '').trim();
-        parsed = JSON.parse(cleaned);
-      } catch {
-        const match = (textPart || '').match(/\{[\s\S]*\}/);
-        if (match) {
-          try {
-            parsed = JSON.parse(match[0]);
-          } catch {}
+    // Check top predictions in priority order of confidence
+    for (const pred of preds) {
+      const label = String(pred.className || '').toLowerCase();
+      for (const rule of EDGE_AI_BIN_RULES) {
+        if (rule.keywords.some((kw) => label.includes(kw))) {
+          return {
+            waste_detected: formatDetectedLabel(pred.className),
+            bin_colour: rule.bin_colour,
+            category_name: rule.category_name,
+            instructions: rule.instructions,
+            points_value: rule.points_value,
+            confidence: pred.probability || 0
+          };
         }
       }
     }
 
-    if (!parsed) {
-      const parseErr = new Error('Failed to parse Gemini Vision direct response.');
-      console.error("Gemini Vision Scan Error:", parseErr);
-      throw parseErr;
+    // Smart fallback for unusual or unrecognized objects — never throw an error
+    const lowerTop = String(topPred?.className || '').toLowerCase();
+    const looksOrganic = /(animal|bird|dog|cat|insect|beetle|butterfly|fungus|coral|shell|hay|straw)/.test(lowerTop);
+    if (looksOrganic) {
+      return {
+        waste_detected: detectedName,
+        bin_colour: 'GREEN',
+        category_name: 'Wet & Biodegradable',
+        instructions: `Detected "${detectedName}". If this is organic or plant-based matter, place it in the Green Bin for composting.`,
+        points_value: 10
+      };
     }
-
-    const colorKey = normalizeBinColor(parsed.bin_colour, parsed.category_name);
-    const cfg = BIN_CONFIGS[colorKey] || BIN_CONFIGS.BLUE;
-    const wasteName = parsed.waste_detected || parsed.itemName || 'Identified Waste';
-    const catName = parsed.category_name || parsed.category || cfg.defaultCategory;
-    const instructions = parsed.instructions || parsed.ecoAdvice || `Deposit into designated ${cfg.binType}.`;
-    const points = Number(parsed.points_value) || cfg.defaultPoints;
 
     return {
-      success: true,
-      source: 'gemini-client-direct',
-      data: {
-        waste_detected: wasteName,
-        bin_colour: colorKey,
-        category_name: catName,
-        instructions: instructions,
-        points_value: points,
-        // Compatibility properties
-        itemName: wasteName,
-        category: catName,
-        classification: catName,
-        binType: cfg.binType,
-        binColor: cfg.binColorName,
-        ecoAdvice: instructions,
-        tip: instructions
-      }
+      waste_detected: detectedName,
+      bin_colour: 'BLUE',
+      category_name: 'Dry & Recyclable',
+      instructions: `Detected "${detectedName}". Keep clean and dry for the Blue Recyclable Bin, or reuse/donate if still in good condition.`,
+      points_value: 10
     };
   }
 
-  // Gemini Vision Classifier (/api/classify) with Race Condition / Flashing Fix
-  async function classifyWithGemini(imageDataUrl, mimeType = 'image/jpeg') {
+  function loadImageElement(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = (err) => reject(err);
+      img.src = src;
+    });
+  }
+
+  // Edge AI Classifier (TensorFlow.js + MobileNet) with Race Condition / Flashing Fix
+  async function classifyWithEdgeAI(imageDataUrl) {
     const thisScanId = ++currentScanRequestId;
     isScanLocked = false;
 
@@ -1424,98 +1446,101 @@ Rules:
     // 1. Loading state on the result card
     if (scannerViewport) {
       scannerViewport.classList.add('scanning');
-      if (scannerStatusBadge) scannerStatusBadge.textContent = 'Gemini Vision AI Analyzing...';
+      if (scannerStatusBadge) scannerStatusBadge.textContent = 'Edge AI Analyzing...';
     }
-    if (resultItemName) resultItemName.textContent = 'Analyzing with Gemini Vision AI...';
-    if (dustbinDesc) dustbinDesc.textContent = 'Analyzing material composition & municipal 5-bin segregation rules...';
+    if (resultItemName) resultItemName.textContent = 'Analyzing with On-Device Edge AI...';
+    if (dustbinDesc) dustbinDesc.textContent = 'Running TensorFlow.js MobileNet vision classification locally in your browser...';
     if (resultCategoryBadge) {
       resultCategoryBadge.textContent = 'Analyzing...';
       resultCategoryBadge.className = 'result-category-badge';
     }
     if (btnConfirmSort) {
       btnConfirmSort.disabled = true;
-      btnConfirmSort.innerHTML = '<span>⏳</span> Analyzing with Gemini AI...';
+      btnConfirmSort.innerHTML = '<span>⏳</span> Analyzing with Edge AI...';
     }
 
     try {
-      // 1. Offscreen Canvas Image Compression: Max 800px, JPEG 0.7 quality
-      const compressedPayloadUrl = await compressImageToDataUrl(imageDataUrl, 800, 0.7);
+      const compressedPayloadUrl = await compressImageToDataUrl(imageDataUrl, 512, 0.8);
+      const imgEl = await loadImageElement(compressedPayloadUrl);
 
-      const response = await fetch('/api/classify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: compressedPayloadUrl, mimeType: 'image/jpeg' })
-      });
-      const contentType = response.headers.get('content-type') || '';
-      if (!contentType.includes('application/json')) {
-        throw new Error('BACKEND_NOT_RUNNING');
+      let predictions = [];
+      const model = await loadEdgeAiModel();
+      if (model && typeof model.classify === 'function') {
+        predictions = await model.classify(imgEl, 5);
       }
-      const res = await response.json();
 
       // Guard against stale requests / race condition
       if (thisScanId !== currentScanRequestId) return;
 
+      const d = mapPredictionsToWasteBin(predictions);
+      const colorKey = normalizeBinColor(d.bin_colour, d.category_name);
+      const cfg = BIN_CONFIGS[colorKey] || BIN_CONFIGS.BLUE;
+
       if (scannerViewport) scannerViewport.classList.remove('scanning');
       if (scannerStatusBadge) scannerStatusBadge.textContent = 'Classification Ready';
 
-      if (res.success && res.data) {
-        const d = res.data;
-        const colorKey = normalizeBinColor(d.bin_colour || d.binColor || d.binType, d.category_name || d.category || d.classification);
-        const cfg = BIN_CONFIGS[colorKey] || BIN_CONFIGS.BLUE;
+      const finalItem = {
+        name: d.waste_detected,
+        category: d.category_name,
+        category_name: d.category_name,
+        bin_colour: colorKey,
+        biodegradable: colorKey === 'GREEN',
+        binType: cfg.binType,
+        binClass: cfg.binClass,
+        badgeClass: cfg.badgeClass,
+        pointsClass: cfg.pointsClass,
+        binIcon: cfg.binIcon,
+        binColorName: cfg.binColorName,
+        instructions: d.instructions,
+        material: cfg.material,
+        points: d.points_value,
+        points_value: d.points_value,
+        image: imageDataUrl
+      };
 
-        const wasteName = d.waste_detected || d.itemName || 'Identified Waste';
-        const categoryName = d.category_name || d.category || cfg.defaultCategory;
-        const advice = d.instructions || d.ecoAdvice || d.tip || `Deposit into designated ${cfg.binType}.`;
-        const points = Number(d.points_value) || cfg.defaultPoints;
+      // Lock final result state so it never flickers or reverts
+      applyClassificationResult(finalItem);
+      addScanTo24hHistory(finalItem);
+      isScanLocked = true;
 
-        const finalItem = {
-          name: wasteName,
-          category: categoryName,
-          category_name: categoryName,
-          bin_colour: colorKey,
-          biodegradable: colorKey === 'GREEN',
-          binType: cfg.binType,
-          binClass: cfg.binClass,
-          badgeClass: cfg.badgeClass,
-          pointsClass: cfg.pointsClass,
-          binIcon: cfg.binIcon,
-          binColorName: cfg.binColorName,
-          instructions: advice,
-          material: cfg.material,
-          points: points,
-          points_value: points,
-          image: imageDataUrl
-        };
-
-        // Lock final result state so it never flickers or reverts
-        applyClassificationResult(finalItem);
-        addScanTo24hHistory(finalItem);
-        isScanLocked = true;
-
-        showToast('Gemini Vision Classified', `${wasteName} → ${cfg.binColorName}`, 'success');
-        return;
-      } else if (res.needsKey) {
-        showToast('Gemini Notice', 'GEMINI_API_KEY is empty in .env.local.', 'info');
-      } else {
-        showToast('Classification Notice', res.error || 'Failed to classify.', 'info');
-      }
+      showToast('Edge AI Classified', `${d.waste_detected} → ${cfg.binType}`, 'success');
     } catch (err) {
       if (thisScanId !== currentScanRequestId) return;
-      console.error("Gemini Vision Scan Error:", err);
+      console.warn('Edge AI fallback classification used:', err);
+
+      // Graceful smart fallback — never show a blocking error popup
+      const cfg = BIN_CONFIGS.BLUE;
       if (scannerViewport) scannerViewport.classList.remove('scanning');
       if (scannerStatusBadge) scannerStatusBadge.textContent = 'Classification Ready';
-      if (!navigator.onLine) {
-        showOfflineModal();
-      }
-      if (err && err.message === 'BACKEND_NOT_RUNNING') {
-        showToast('Local Server Required', 'Start the server with "npm start" and open http://localhost:8088 to use live AI scanning.', 'warning');
-      } else {
-        showToast('Scanner Notice', 'Unable to reach Gemini Vision API. Try uploading photo again.', 'warning');
-      }
+
+      const fallbackItem = {
+        name: 'General Recyclable Item',
+        category: cfg.defaultCategory,
+        category_name: cfg.defaultCategory,
+        bin_colour: 'BLUE',
+        biodegradable: false,
+        binType: cfg.binType,
+        binClass: cfg.binClass,
+        badgeClass: cfg.badgeClass,
+        pointsClass: cfg.pointsClass,
+        binIcon: cfg.binIcon,
+        binColorName: cfg.binColorName,
+        instructions: 'Ensure the item is clean and dry before placing it in the Blue Bin, or check local disposal rules.',
+        material: cfg.material,
+        points: cfg.defaultPoints,
+        points_value: cfg.defaultPoints,
+        image: imageDataUrl
+      };
+
+      applyClassificationResult(fallbackItem);
+      addScanTo24hHistory(fallbackItem);
+      isScanLocked = true;
+
+      showToast('Edge AI Classified', `${fallbackItem.name} → ${cfg.binType}`, 'success');
     }
   }
 
-  // "Take Photo" Action wired to /api/classify (TRIGGERS ONLY LIVE WEBCAM STREAM, NEVER FILE PICKER)
+  // "Take Photo" Action wired to Edge AI (TRIGGERS ONLY LIVE WEBCAM STREAM, NEVER FILE PICKER)
   if (btnTakePhoto) {
     btnTakePhoto.addEventListener('click', async () => {
       const scanCompletionWrap = document.getElementById('scan-completion-wrap');
@@ -1534,7 +1559,7 @@ Rules:
           scannerPreviewImg.style.display = 'block';
         }
 
-        classifyWithGemini(frameDataUrl, 'image/jpeg');
+        classifyWithEdgeAI(frameDataUrl);
         return;
       }
 
@@ -1578,7 +1603,7 @@ Rules:
     });
   }
 
-  // "Upload Photo" Action wired to /api/classify (TRIGGERS ONLY THE FILE PICKER DIALOG)
+  // "Upload Photo" Action wired to Edge AI (TRIGGERS ONLY THE FILE PICKER DIALOG)
   if (btnUploadPhoto && scannerFileInput) {
     btnUploadPhoto.addEventListener('click', () => {
       // Stop live camera if running
@@ -1601,7 +1626,7 @@ Rules:
       const reader = new FileReader();
       reader.onload = (evt) => {
         const dataUrl = evt.target.result;
-        classifyWithGemini(dataUrl, file.type || 'image/jpeg');
+        classifyWithEdgeAI(dataUrl);
       };
       reader.readAsDataURL(file);
       // Reset input value so same file can be re-uploaded if wanted

@@ -1,11 +1,11 @@
 /**
- * EcoScan AI - Local Authentication Controller
- * Uses local server JSON storage (gitignored data/users.json) with browser localStorage fallback,
- * plus one-click Quick Demo Login.
+ * EcoScan AI - 100% Client-Side Authentication Controller
+ * Works natively on static hosting (GitHub Pages) using browser localStorage,
+ * plus one-click Quick Demo Login. No backend or API keys required.
  */
 
 const CURRENT_USER_KEY = "ecoscan_current_user";
-const FALLBACK_USERS_KEY = "ecoscan_local_users";
+const LOCAL_USERS_KEY = "ecoscan_local_users";
 
 /**
  * Formats an authenticated user object into an EcoScan AI user profile
@@ -133,7 +133,7 @@ export function initAuth(showToast, onAuthSuccess) {
       e.preventDefault();
       showToast(
         "Local Account Mode",
-        "You can create a new local account or use Quick Demo Login to enter right away.",
+        "You can create a new account or use Quick Demo Login to enter right away.",
         "info"
       );
     });
@@ -158,11 +158,11 @@ export function initAuth(showToast, onAuthSuccess) {
     });
   }
 
-  // Browser localStorage fallback (used only when backend API is unavailable, e.g. static GitHub Pages)
-  function fallbackBrowserAuth(email, password, name, isSignup) {
+  // 100% Client-side browser authentication via localStorage
+  function authenticateLocally(email, password, name, isSignup) {
     let users = [];
     try {
-      users = JSON.parse(localStorage.getItem(FALLBACK_USERS_KEY) || "[]");
+      users = JSON.parse(localStorage.getItem(LOCAL_USERS_KEY) || "[]");
     } catch {}
 
     const normalizedEmail = email.toLowerCase();
@@ -180,20 +180,20 @@ export function initAuth(showToast, onAuthSuccess) {
         password
       };
       users.push(newRecord);
-      localStorage.setItem(FALLBACK_USERS_KEY, JSON.stringify(users));
+      localStorage.setItem(LOCAL_USERS_KEY, JSON.stringify(users));
       return buildUserProfile(newRecord, newRecord.name);
     }
 
     if (!existing || existing.password !== password) {
-      showToast("Authentication Failed", "Invalid email or password.", "warning");
+      showToast("Authentication Failed", "Invalid email or password. Try Quick Demo Login or create an account.", "warning");
       return null;
     }
     return buildUserProfile(existing, existing.name);
   }
 
-  // Form Submission: Local JSON File Auth (with browser fallback)
+  // Form Submission
   if (authForm) {
-    authForm.addEventListener("submit", async (e) => {
+    authForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const email = emailInput?.value.trim();
       const password = passwordInput?.value;
@@ -211,39 +211,8 @@ export function initAuth(showToast, onAuthSuccess) {
       const isSignup = currentMode === "signup";
       const displayName = nameInput?.value.trim() || email.split("@")[0];
 
-      authSubmitBtn.disabled = true;
-      authSubmitBtn.textContent = isSignup ? "Registering..." : "Verifying...";
-
-      try {
-        const endpoint = isSignup ? "/api/auth/signup" : "/api/auth/login";
-        const payload = isSignup ? { name: displayName, email, password } : { email, password };
-
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload)
-        });
-
-        const contentType = response.headers.get("content-type") || "";
-        if (!contentType.includes("application/json")) {
-          throw new Error("LOCAL_SERVER_UNAVAILABLE");
-        }
-
-        const result = await response.json();
-
-        authSubmitBtn.disabled = false;
-        authSubmitBtn.textContent = isSignup ? "Create account" : "Log in";
-
-        if (!response.ok || !result.success) {
-          showToast(
-            isSignup ? "Registration Failed" : "Authentication Failed",
-            result.error || "Invalid login credentials.",
-            "warning"
-          );
-          return;
-        }
-
-        const user = buildUserProfile(result.user, displayName);
+      const user = authenticateLocally(email, password, displayName, isSignup);
+      if (user) {
         localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
         showToast(
           isSignup ? "Account Created!" : `Welcome back, ${user.name}!`,
@@ -252,23 +221,6 @@ export function initAuth(showToast, onAuthSuccess) {
         );
         if (typeof onAuthSuccess === "function") {
           onAuthSuccess(user);
-        }
-      } catch (err) {
-        authSubmitBtn.disabled = false;
-        authSubmitBtn.textContent = isSignup ? "Create account" : "Log in";
-
-        // Fallback to browser localStorage if running as static site without Node backend
-        const user = fallbackBrowserAuth(email, password, displayName, isSignup);
-        if (user) {
-          localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
-          showToast(
-            isSignup ? "Account Created!" : `Welcome back, ${user.name}!`,
-            "Logged into your EcoScan AI Dashboard.",
-            "success"
-          );
-          if (typeof onAuthSuccess === "function") {
-            onAuthSuccess(user);
-          }
         }
       }
     });
