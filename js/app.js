@@ -1446,6 +1446,10 @@ Rules:
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ image: compressedPayloadUrl, mimeType: 'image/jpeg' })
       });
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error('BACKEND_NOT_RUNNING');
+      }
       const res = await response.json();
 
       // Guard against stale requests / race condition
@@ -1503,7 +1507,11 @@ Rules:
       if (!navigator.onLine) {
         showOfflineModal();
       }
-      showToast('Scanner Notice', 'Unable to reach Gemini Vision API. Try uploading photo again.', 'warning');
+      if (err && err.message === 'BACKEND_NOT_RUNNING') {
+        showToast('Local Server Required', 'Start the server with "npm start" and open http://localhost:8088 to use live AI scanning.', 'warning');
+      } else {
+        showToast('Scanner Notice', 'Unable to reach Gemini Vision API. Try uploading photo again.', 'warning');
+      }
     }
   }
 

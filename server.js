@@ -213,10 +213,10 @@ Rules:
 - instructions must be 1 concise sentence under 20 words for safe disposal.
 - points_value must be an integer (10 for GREEN/BLUE/BLACK, 15 for RED/YELLOW).`;
 
-    // Try current Gemini Vision models with seamless fallback
+    // Try fast, reliable Gemini Vision models first with seamless fallback
     const candidateModels = [
-      'gemini-3.8-flash',
       'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
       'gemini-2.5-flash'
     ];
     let resultText = null;
@@ -233,15 +233,18 @@ Rules:
           }
         });
 
-        const response = await model.generateContent([
-          prompt,
-          {
-            inlineData: {
-              mimeType: mimeType || "image/jpeg",
-              data: cleanBase64
+        const response = await model.generateContent(
+          [
+            prompt,
+            {
+              inlineData: {
+                mimeType: mimeType || "image/jpeg",
+                data: cleanBase64
+              }
             }
-          }
-        ]);
+          ],
+          { timeout: 15000 }
+        );
         resultText = response?.response?.text();
         if (resultText) break;
       } catch (err) {
@@ -367,8 +370,8 @@ app.get('/api/daily-fact', async (req, res) => {
 
     const genAI = new GoogleGenerativeAI(apiKey.trim());
     const candidateModels = [
-      'gemini-3.8-flash',
       'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
       'gemini-2.5-flash'
     ];
 
